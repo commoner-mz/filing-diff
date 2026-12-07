@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "filingdiff"
+version = "0.1.0"
+description = "Compare annual SEC financial facts with reproducible calculations and filing provenance."
+requires-python = ">=3.10"
+readme = "README.md"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+filingdiff = "filingdiff.__main__:main"
+
+[tool.setuptools]
+packages = ["filingdiff"]
