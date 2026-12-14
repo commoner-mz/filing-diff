@@ -2,8 +2,46 @@ import copy
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 from filingdiff.core import compare
 from filingdiff.report import render
+from filingdiff.sec import fetch
+
+
+class FetchTests(unittest.TestCase):
+    def _json_response(self, payload):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(payload).encode("utf-8")
+        return response
+
+    def test_retries_timeout_then_succeeds(self):
+        with patch(
+            "filingdiff.sec.urlopen",
+            side_effect=[URLError("timed out"), self._json_response({"ok": True})],
+        ) as urlopen_mock, patch("filingdiff.sec.time.sleep") as sleep_mock:
+            result = fetch("https://example.test/facts", "Dev dev@example.com")
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(urlopen_mock.call_count, 2)
+        sleep_mock.assert_called_once_with(1)
+
+    def test_retries_rate_limit_then_succeeds(self):
+        limited = HTTPError("https://example.test", 503, "Service Unavailable", {}, None)
+        with patch(
+            "filingdiff.sec.urlopen",
+            side_effect=[limited, self._json_response({"ok": True})],
+        ) as urlopen_mock, patch("filingdiff.sec.time.sleep") as sleep_mock:
+            result = fetch("https://example.test/facts", "Dev dev@example.com")
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(urlopen_mock.call_count, 2)
+        sleep_mock.assert_called_once_with(1)
+
+    def test_other_http_error_is_not_retried(self):
+        missing = HTTPError("https://example.test", 404, "Not Found", {}, None)
+        with patch("filingdiff.sec.urlopen", side_effect=missing), patch("filingdiff.sec.time.sleep") as sleep_mock:
+            with self.assertRaises(HTTPError):
+                fetch("https://example.test/facts", "Dev dev@example.com")
+        sleep_mock.assert_not_called()
 
 
 class ComparisonTests(unittest.TestCase):
@@ -32,6 +70,10 @@ class ComparisonTests(unittest.TestCase):
 
     def test_quarter_is_not_annual(self):
         self.revenue()[1]["start"] = "2024-10-01"
+        self.assertEqual(self.run_compare()["metrics"][0]["status"], "unavailable")
+
+    def test_filing_before_period_end_is_rejected(self):
+        self.revenue()[0]["filed"] = "2023-06-01"
         self.assertEqual(self.run_compare()["metrics"][0]["status"], "unavailable")
 
     def test_conflicting_context_is_rejected(self):

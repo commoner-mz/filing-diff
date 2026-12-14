@@ -1,7 +1,7 @@
 import json
 import time
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 
 def fetch(url, user_agent):
@@ -12,9 +12,14 @@ def fetch(url, user_agent):
             with urlopen(Request(url, headers={"User-Agent": user_agent, "Accept": "application/json"}), timeout=30) as response:
                 return json.load(response)
         except HTTPError as exc:
+            # SEC 限流明确给 429/503；其他 HTTP 错误重试也没用。
             if exc.code not in (429, 503) or attempt == 2:
                 raise
-            time.sleep(2 ** attempt)
+        except (URLError, TimeoutError):
+            # 连接断开 / 超时是瞬时故障，同样值得退避重试。
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
 
 
 def company_facts(symbol, user_agent):

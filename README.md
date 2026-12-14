@@ -36,13 +36,14 @@ python -m filingdiff --ticker AAPL --before 2023-09-30 --after 2024-09-28 --out 
 
 加上 `--as-of 2025-01-01`，仅选择该日期及之前披露的数据。日期级截止不表示盘中时间精度，也不消除语言模型训练数据泄漏。
 
-数据接口：[SEC EDGAR APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)。请求使用可识别的 User-Agent，对 429/503 做有限退避；运行时需要网络可访问 SEC。请使用自己的联系邮箱。
+数据接口：[SEC EDGAR APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)。请求使用可识别的 User-Agent，对 429/503 以及瞬时连接 / 超时错误做有限退避；运行时需要网络可访问 SEC。请使用自己的联系邮箱。
 
 ## 为什么数字可以追溯
 
 - 两期必须匹配同一 US-GAAP 标签和 USD 单位；不会拼接不同标签制造增长率。
 - 流量指标限定为 330–380 天的年度期间、10-K 表单；余额指标按时点取数。
 - 每期取最早符合条件的披露，不静默用后来的重述覆盖原值。
+- 披露日期早于报告期末的事实视为数据不自洽，直接丢弃。
 - 同一文件出现冲突取值或期间时，标记不可比较。
 - 不同年度天数会提示；零、负基数省略百分比。
 - 每个值保留 accession、披露日期、期间及文件索引链接。

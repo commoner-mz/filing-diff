@@ -10,6 +10,28 @@ METRICS = {
 }
 
 
+def _eligible(values, tag, end, as_of):
+    """单期可用事实：10-K、USD、披露不早于期末、可选截止日、年度期间。"""
+    eligible = []
+    for item in values:
+        if item.get("end") != end or item.get("form") != "10-K":
+            continue
+        if not item.get("filed") or not item.get("accn"):
+            continue
+        if item["filed"] < end:
+            continue  # 披露日期早于报告期末：数据本身不自洽，直接丢弃。
+        if as_of and item["filed"] > as_of:
+            continue
+        if tag not in ("Assets", "Liabilities"):
+            if not item.get("start"):
+                continue
+            days = (date.fromisoformat(end) - date.fromisoformat(item["start"])).days
+            if not 330 <= days <= 380:
+                continue
+        eligible.append(item)
+    return sorted(eligible, key=lambda x: (x["filed"], x["accn"]))
+
+
 def compare(data, before, after, as_of=None):
     """Require exact period ends and a shared US-GAAP tag and USD unit.
 
@@ -28,22 +50,7 @@ def compare(data, before, after, as_of=None):
             values = facts.get(tag, {}).get("units", {}).get("USD", [])
             pair = []
             for end in (before, after):
-                eligible = []
-                for item in values:
-                    if item.get("end") != end or item.get("form") != "10-K":
-                        continue
-                    if not item.get("filed") or not item.get("accn"):
-                        continue
-                    if as_of and item["filed"] > as_of:
-                        continue
-                    if tag not in ("Assets", "Liabilities"):
-                        if not item.get("start"):
-                            continue
-                        days = (date.fromisoformat(end) - date.fromisoformat(item["start"])).days
-                        if not 330 <= days <= 380:
-                            continue
-                    eligible.append(item)
-                eligible.sort(key=lambda x: (x["filed"], x["accn"]))
+                eligible = _eligible(values, tag, end, as_of)
                 if not eligible:
                     break
                 first = eligible[0]
